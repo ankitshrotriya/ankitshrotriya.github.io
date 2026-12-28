@@ -1351,20 +1351,74 @@ window.exportApprovedExcel = function(){
 
 window.exportReportsToExcel = function(){
 
-const table = document.getElementById('reportsExportTable');
+    const table = document.getElementById('reportsExportTable');
 
-if(!table || !table.querySelector('tbody tr')){
-    alert('Please search reports first.');
-    return;
-}
+    if(!table || !table.querySelector('tbody tr')){
+        alert('Please search reports first.');
+        return;
+    }
 
-if(typeof XLSX === 'undefined'){
-    alert('Excel library is not loaded. Please refresh the page and try again.');
-    return;
-}
+    if(typeof XLSX === 'undefined'){
+        alert('Excel library is not loaded. Please refresh the page and try again.');
+        return;
+    }
 
-const workbook = XLSX.utils.table_to_book(table, { sheet: 'Reports' });
-XLSX.writeFile(workbook, 'Active_Reports.xlsx');
+    // HTML table ko worksheet mein convert karein
+    const worksheet = XLSX.utils.table_to_sheet(table);
+    const workbook = XLSX.utils.book_new();
+
+    // Amount column I mein hai. Header row ke baad sabhi data rows ka sum.
+    const range = XLSX.utils.decode_range(worksheet['!ref']);
+    let total = 0;
+    let hasAmount = false;
+
+    for(let r = 1; r <= range.e.r; r++){
+        const cellAddress = XLSX.utils.encode_cell({ r: r, c: 8 }); // Column I
+        const cell = worksheet[cellAddress];
+
+        if(cell && cell.v !== undefined && cell.v !== null && cell.v !== ''){
+            const numericAmount = Number(
+                String(cell.v).replace(/[₹,\s]/g, '').trim()
+            );
+
+            if(Number.isFinite(numericAmount)){
+                total += numericAmount;
+                hasAmount = true;
+            }
+        }
+    }
+
+    if(!hasAmount){
+        alert('No report amount data found. Please search reports first.');
+        return;
+    }
+
+    // Last row mein GRAND TOTAL label aur Amount ka sum add karein
+    const totalRow = range.e.r + 1;
+
+    worksheet['H' + (totalRow + 1)] = {
+        t: 's',
+        v: 'GRAND TOTAL'
+    };
+
+    worksheet['I' + (totalRow + 1)] = {
+        t: 'n',
+        v: total,
+        z: '₹#,##0.00'
+    };
+
+    range.e.r = totalRow;
+    worksheet['!ref'] = XLSX.utils.encode_range(range);
+
+    // Column widths
+    worksheet['!cols'] = [
+        { wch: 8 }, { wch: 16 }, { wch: 24 }, { wch: 16 },
+        { wch: 18 }, { wch: 28 }, { wch: 30 }, { wch: 18 },
+        { wch: 16 }, { wch: 16 }
+    ];
+
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Reports');
+    XLSX.writeFile(workbook, 'Active_Reports.xlsx');
 
 }
 
